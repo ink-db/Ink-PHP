@@ -19,7 +19,7 @@ namespace inkphp\query;
 
 use inkphp\contracts\QueryParserInterface;
 use inkphp\exception\QueryException;
-use InkPhp\utils\Utils;
+use inkphp\utils\Utils;
 use JsonException;
 use stdClass;
 use function array_diff;
@@ -33,7 +33,6 @@ use function is_finite;
 use function is_float;
 use function is_int;
 use function is_string;
-use function iterator_to_array;
 use function json_decode;
 use function json_encode;
 use function preg_match;
@@ -99,19 +98,14 @@ final class IqlParser implements QueryParserInterface
 			throw new QueryException("Invalid $operation->value JSON object: {$exception->getMessage()}", 0, $exception);
 		}
 
-		// is_object is also valid
 		$value instanceof stdClass || throw new QueryException($operation->value . ' payload must be a JSON object.');
-		return array_map(function ($member) {
-			return self::normalizeJsonValue($member);
-		}, iterator_to_array(Utils::stringifyObject($value)));
+		return array_map(self::normalizeJsonValue(...), Utils::stringifyObject($value));
 	}
 
 	private static function normalizeJsonValue(mixed $value) : mixed
 	{
 		if ($value instanceof stdClass) {
-			return array_map(function ($member) {
-				return self::normalizeJsonValue($member);
-			}, iterator_to_array(Utils::stringifyObject($value)));
+			return array_map(self::normalizeJsonValue(...), Utils::stringifyObject($value));
 		}
 		if (is_array($value)) {
 			return array_map(self::normalizeJsonValue(...), $value);

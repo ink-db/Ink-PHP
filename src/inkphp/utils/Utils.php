@@ -15,33 +15,42 @@
 
 declare(strict_types=1);
 
-namespace InkPhp\utils;
+namespace inkphp\utils;
 
 use Closure;
-use Iterator;
+use Throwable;
 use function get_object_vars;
 
-final class Utils {
-
-	private function __construct() {
-
-	}
-
-	public static function stringifyObject(object $member) : Iterator {
-		foreach (get_object_vars($member) as $key => $value) {
-			yield ((string) $key) => $value;
-		}
+final class Utils
+{
+	private function __construct()
+	{
+		// NOOP
 	}
 
 	/**
-	 * @return mixed
+	 * @return array<string, mixed>
 	 */
-	public static function assumeNotThrowing(Closure $callback, string $context = "") {
-		try {
-			return $callback();
-		}catch (\Throwable $non_expected){
-			throw new AssumptionFailedError("Asumption Failed: $context", 0, $non_expected);
+	public static function stringifyObject(object $member) : array
+	{
+		$result = [];
+		foreach (get_object_vars($member) as $key => $value) {
+			$result[(string) $key] = $value;
 		}
+		return $result;
 	}
 
+	/**
+	 * @template TReturn
+	 * @param Closure(): TReturn $callback
+	 * @return TReturn
+	 */
+	public static function assumeNotThrowing(Closure $callback, string $context = '') : mixed
+	{
+		try {
+			return $callback();
+		} catch (Throwable $nonExpected) {
+			throw new AssumptionFailedError("Assumption Failed: $context", $nonExpected->getCode(), $nonExpected);
+		}
+	}
 }

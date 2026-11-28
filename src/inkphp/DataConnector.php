@@ -85,13 +85,12 @@ final class DataConnector
 		}
 		return $this->driver->connect($host, $port, $privateKeyPath, $connectTimeout)->then(function () : void {
 			$this->connected = true;
-			$this->loop->run();
 		});
 	}
 
-	public function close() : void {
+	public function close() : void
+	{
 		$this->driver->close();
-		$this->loop->stop();
 		$this->connected = false;
 	}
 
@@ -197,10 +196,8 @@ final class DataConnector
 					if ($onSuccess !== null) {
 						if ($result instanceof AppendResult) {
 							$onSuccess($result->recordId, 1);
-						} elseif ($query->type === IqlOperation::READ || $query->type === IqlOperation::CORRECT) {
-							$onSuccess($result->rows);
 						} else {
-							$onSuccess();
+							$onSuccess($result->rows);
 						}
 					}
 				} catch (Throwable $error) {

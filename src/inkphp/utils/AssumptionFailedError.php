@@ -15,7 +15,7 @@
 
 declare(strict_types=1);
 
-namespace InkPhp\utils;
+namespace inkphp\utils;
 
 use Error;
 
@@ -24,6 +24,6 @@ use Error;
  * a guarantee. This makes static analysers happy and makes sure that the server will crash properly if any assumption
  * does not hold.
  */
-class AssumptionFailedError extends Error {
-
+final class AssumptionFailedError extends Error
+{
 }

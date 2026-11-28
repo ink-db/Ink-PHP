@@ -24,7 +24,7 @@ use inkphp\result\AppendResult;
 use inkphp\result\QueryResult;
 use inkphp\utils\InkCodes;
 use inkphp\utils\IwpUtils;
-use InkPhp\utils\Utils;
+use inkphp\utils\Utils;
 use pocketmine\errorhandler\ErrorToExceptionHandler;
 use React\EventLoop\LoopInterface;
 use React\Promise\Deferred;
@@ -77,7 +77,7 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 	 *     rows: list<array<string, mixed>>,
 	 *     count: int,
 	 *     time: int,
-	 *     append: null|array{
+	 *     append?: null|array{
 	 *              recordId: int,
 	 *              hash: string,
 	 *              timestamp: int
@@ -263,7 +263,7 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 				'hash' => bin2hex($hash),
 				'timestamp' => $timestamp
 			];
-			$this->writeFrame(InkCodes::FRAME_APPEND_COMMIT, $streamId, $lease . sodium_crypto_sign_detached($hash, $this->secretKey()));
+			$this->writeFrame(InkCodes::FRAME_APPEND_COMMIT, $streamId, $lease . Utils::assumeNotThrowing(fn() => sodium_crypto_sign_detached($hash, $this->secretKey())));
 		} elseif ($request['kind'] === 'query' && $type === InkCodes::FRAME_ROW_HEADER) {
 			$request['columns'] = IwpUtils::decodeColumns($payload);
 		} elseif ($type === InkCodes::FRAME_ROW_DATA) {
@@ -305,7 +305,7 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 			$nonce = substr($payload, InkCodes::DATABASE_ID_SIZE, InkCodes::NONCE_SIZE);
 			$sessionId = substr($payload, InkCodes::DATABASE_ID_SIZE + InkCodes::NONCE_SIZE, InkCodes::SESSION_ID_SIZE);
 			$digest = IwpUtils::blake3(InkCodes::AUTH_DIGEST_PREFIX . $databaseId . $nonce . $sessionId . str_repeat("\0", InkCodes::AUTH_DIGEST_ZERO_PAD_LENGTH));
-			$this->writeFrame(InkCodes::FRAME_AUTH_RESP, InkCodes::HANDSHAKE_STREAM_ID, $sessionId . sodium_crypto_sign_detached($digest, $this->secretKey()));
+			$this->writeFrame(InkCodes::FRAME_AUTH_RESP, InkCodes::HANDSHAKE_STREAM_ID, $sessionId . Utils::assumeNotThrowing(fn() => sodium_crypto_sign_detached($digest, $this->secretKey()), 'Detaching digest with a valid secret key should never throw'));
 			return;
 		}
 		$type === InkCodes::FRAME_AUTH_OK && strlen($payload) >= InkCodes::AUTH_OK_MIN_SIZE || throw new ProtocolException('Ink rejected or malformed the authentication response.');
@@ -334,12 +334,13 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 			$content = $decoded;
 		}
 
-		$pair = Utils::assumeNotThrowing(fn() => ErrorToExceptionHandler::trapAndRemoveFalse(
-			fn() => sodium_crypto_sign_seed_keypair($content))
+		$pair = Utils::assumeNotThrowing(fn () => ErrorToExceptionHandler::trapAndRemoveFalse(
+			fn () => sodium_crypto_sign_seed_keypair($content)),
+			'Sodium crypto failed for unknown reason while passing a valid seed'
 		);
 
-		$this->secretKey = Utils::assumeNotThrowing(fn() => sodium_crypto_sign_secretkey($pair));
-		$this->publicKey = Utils::assumeNotThrowing(fn() => sodium_crypto_sign_publickey($pair));
+		$this->secretKey = Utils::assumeNotThrowing(fn() => sodium_crypto_sign_secretkey($pair), "Sodium pair is valid");
+		$this->publicKey = Utils::assumeNotThrowing(fn() => sodium_crypto_sign_publickey($pair), "Sodium pair is valid");
 	}
 
 	private function allocateStreamId() : int
