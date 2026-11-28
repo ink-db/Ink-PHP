@@ -24,6 +24,7 @@ use inkphp\result\AppendResult;
 use inkphp\result\QueryResult;
 use inkphp\utils\InkCodes;
 use inkphp\utils\IwpUtils;
+use InkPhp\utils\Utils;
 use pocketmine\errorhandler\ErrorToExceptionHandler;
 use React\EventLoop\LoopInterface;
 use React\Promise\Deferred;
@@ -69,7 +70,20 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 	/** @var Deferred<bool>|null */
 	private ?Deferred $connectDeferred = null;
 
-	/** @var array<int, array{kind: string, deferred: Deferred<QueryResult|AppendResult>, columns: list<string>, rows: list<array<string, mixed>>, count: int, time: int, append?: array{recordId: int, hash: string, timestamp: int}}> */
+	/** @var array<int, array{
+	 *     kind: string,
+	 *     deferred: Deferred<QueryResult|AppendResult>,
+	 *     columns: list<string>,
+	 *     rows: list<array<string, mixed>>,
+	 *     count: int,
+	 *     time: int,
+	 *     append: null|array{
+	 *              recordId: int,
+	 *              hash: string,
+	 *              timestamp: int
+	 *            }
+	 *     }>
+	 */
 	private array $pending = [];
 
 	public function __construct(
@@ -134,7 +148,14 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 		/** @var Deferred<QueryResult|AppendResult> $deferred */
 		$deferred = new Deferred();
 		$streamId = $this->allocateStreamId();
-		$this->pending[$streamId] = ['kind' => 'query', 'deferred' => $deferred, 'columns' => [], 'rows' => [], 'count' => 0, 'time' => 0];
+		$this->pending[$streamId] = [
+			'kind' => 'query',
+			'deferred' => $deferred,
+			'columns' => [],
+			'rows' => [],
+			'count' => 0,
+			'time' => 0
+		];
 		try {
 			$this->writeFrame(InkCodes::FRAME_QUERY_REQ, $streamId, pack('V', strlen($iql)) . $iql);
 		} catch (Throwable $error) {
@@ -156,7 +177,14 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 		try {
 			$json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 			strlen($table) <= InkCodes::MAX_TABLE_NAME_LENGTH || throw new ConnectionException('Ink table name exceeds the IWP maximum length.');
-			$this->pending[$streamId] = ['kind' => 'append-challenge', 'deferred' => $deferred, 'columns' => [], 'rows' => [], 'count' => 0, 'time' => 0];
+			$this->pending[$streamId] = [
+				'kind' => 'append-challenge',
+				'deferred' => $deferred,
+				'columns' => [],
+				'rows' => [],
+				'count' => 0,
+				'time' => 0
+			];
 			$this->writeFrame(InkCodes::FRAME_APPEND_INIT, $streamId, pack('v', strlen($table)) . $table . pack('V', strlen($json)) . $json);
 		} catch (Throwable $error) {
 			unset($this->pending[$streamId]);
@@ -230,7 +258,11 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 			$timestamp = IwpUtils::uint64($payload, InkCodes::LEASE_SIZE + 8);
 			$hash = substr($payload, InkCodes::LEASE_SIZE + 16, InkCodes::RECORD_HASH_SIZE);
 			$request['kind'] = 'append-commit';
-			$request['append'] = ['recordId' => $recordId, 'hash' => bin2hex($hash), 'timestamp' => $timestamp];
+			$request['append'] = [
+				'recordId' => $recordId,
+				'hash' => bin2hex($hash),
+				'timestamp' => $timestamp
+			];
 			$this->writeFrame(InkCodes::FRAME_APPEND_COMMIT, $streamId, $lease . sodium_crypto_sign_detached($hash, $this->secretKey()));
 		} elseif ($request['kind'] === 'query' && $type === InkCodes::FRAME_ROW_HEADER) {
 			$request['columns'] = IwpUtils::decodeColumns($payload);
@@ -301,9 +333,13 @@ final class AsyncInkTcpDriver implements AsyncDriverInterface
 			$decoded !== false && strlen($decoded) === InkCodes::ED25519_SEED_SIZE || throw new ConnectionException('Ink key must contain a ' . InkCodes::ED25519_SEED_SIZE . '-byte raw seed or a ' . InkCodes::ED25519_SEED_HEX_LENGTH . '-character hexadecimal seed.');
 			$content = $decoded;
 		}
-		$pair = sodium_crypto_sign_seed_keypair($content);
-		$this->secretKey = sodium_crypto_sign_secretkey($pair);
-		$this->publicKey = sodium_crypto_sign_publickey($pair);
+
+		$pair = Utils::assumeNotThrowing(fn() => ErrorToExceptionHandler::trapAndRemoveFalse(
+			fn() => sodium_crypto_sign_seed_keypair($content))
+		);
+
+		$this->secretKey = Utils::assumeNotThrowing(fn() => sodium_crypto_sign_secretkey($pair));
+		$this->publicKey = Utils::assumeNotThrowing(fn() => sodium_crypto_sign_publickey($pair));
 	}
 
 	private function allocateStreamId() : int

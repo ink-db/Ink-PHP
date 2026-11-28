@@ -21,13 +21,13 @@ use inkphp\exception\ConnectionException;
 use inkphp\exception\ProtocolException;
 use JsonException;
 use stdClass;
+use function array_map;
 use function blake3_hash;
 use function chr;
 use function function_exists;
-use function get_object_vars;
 use function hash;
 use function is_int;
-use function is_string;
+use function iterator_to_array;
 use function json_decode;
 use function pack;
 use function strlen;
@@ -122,11 +122,8 @@ final class IwpUtils
 			throw new ProtocolException('Ink returned invalid JSON in a row.', 0, $error);
 		}
 		$row instanceof stdClass || throw new ProtocolException('Ink returned a row that is not a JSON object.');
-		$result = [];
-		foreach (get_object_vars($row) as $key => $value) {
-			is_string($key) || throw new ProtocolException('Ink returned a row with a non-string key.');
-			$result[$key] = $value;
-		}
-		return $result;
+		return array_map(function ($value) {
+			return self::decodeColumns($value);
+		}, iterator_to_array(Utils::stringifyObject($row)));
 	}
 }
